@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>HKSYU VR Lab (RHB507) — Interactive 3D Web Explorer</title>
+  <link rel="stylesheet" href="styles.css?v=2" />
+  <script async src="https://ga.jspm.io/npm:es-module-shims@1.10.0/dist/es-module-shims.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="scene-canvas"></canvas>
+
+    <!-- VR Headset Visor Overlay (active during VR Arena mini-game) -->
+    <div id="vr-visor-overlay" class="hidden" aria-hidden="true">
+      <div class="vr-scanlines"></div>
+      <div class="vr-hud-top">
+        <span class="vr-badge">HMD ACTIVE • SPATIAL CALIBRATION</span>
+        <span id="vr-timer">30.0s</span>
+        <span id="vr-score">ORBS: 0 / 8</span>
+      </div>
+      <div class="vr-hud-bottom">
+        <span>Aim at floating glowing orbs and click / press <b>E</b> to calibrate!</span>
+        <button id="vr-exit-btn" class="btn-mini">Exit HMD (X)</button>
+      </div>
+    </div>
+
+    <!-- Top HUD Bar -->
+    <header id="hud-top">
+      <div class="brand-pill">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title">HKSYU VR LAB</div>
+          <div class="brand-sub">Room RHB507 • Research Complex</div>
+        </div>
+      </div>
+
+      <div id="passport-pill" class="passport-pill" title="Explore all stations to earn your VR Lab Badge">
+        <span class="passport-label">Lab Passport</span>
+        <div id="passport-stamps" class="passport-stamps"></div>
+        <span id="passport-count">0 / 5</span>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-map" class="hud-btn" title="Quick Teleport & Lab Map (Tab)">Map</button>
+        <button id="btn-mode" class="hud-btn" title="Switch Look Mode (Pointer Lock / Drag)">Mode: FPS</button>
+        <button id="btn-audio" class="hud-btn" title="Toggle Sound (M)">Sound: ON</button>
+        <button id="btn-help" class="hud-btn" title="Controls & Info (H)">?</button>
+      </div>
+    </header>
+
+    <!-- Center Crosshair & Interaction Prompt -->
+    <div id="crosshair" aria-hidden="true">
+      <div class="crosshair-ring"></div>
+      <div class="crosshair-dot"></div>
+    </div>
+
+    <div id="interact-prompt" class="hidden">
+      <span class="key-cap">E</span>
+      <span id="interact-label">Interact</span>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden"></div>
+
+    <!-- Bottom Controls Hint (Desktop) -->
+    <div id="controls-hint">
+      <span><b>WASD / Arrows</b> Move</span>
+      <span><b>Mouse</b> Look</span>
+      <span><b>E / Click</b> Interact</span>
+      <span><b>Tab</b> Quick Map</span>
+      <span><b>Esc</b> Cursor</span>
+    </div>
+
+    <!-- Mobile Touch Controls (auto-shown on touch devices) -->
+    <div id="touch-controls" class="hidden">
+      <div id="touch-joystick-base">
+        <div id="touch-joystick-knob"></div>
+      </div>
+      <div class="touch-right-btns">
+        <button id="touch-interact-btn" class="touch-action-btn">Interact</button>
+      </div>
+    </div>
+
+    <!-- Start / Pause Overlay -->
+    <div id="start-overlay" class="modal-backdrop">
+      <div class="welcome-card">
+        <div class="welcome-tag">Hong Kong Shue Yan University • RHB507</div>
+        <h1>HKSYU VR Lab<br /><span>Virtual Explorer</span></h1>
+        <p class="welcome-desc">
+          Step inside Room <b>RHB507</b> at the Research Complex. Walk through the
+          <b>VR CAVE</b> projection room, inspect the <b>3D Asset Library</b>, test the
+          <b>Unity → WebGL</b> workstation, and put on a VR headset for the spatial calibration challenge!
+        </p>
+
+        <div class="control-grid">
+          <div class="control-item"><kbd>W A S D</kbd><span>Walk around the lab</span></div>
+          <div class="control-item"><kbd>Mouse</kbd><span>Look (or drag in Drag mode)</span></div>
+          <div class="control-item"><kbd>E</kbd> / <kbd>Click</kbd><span>Interact with stations</span></div>
+          <div class="control-item"><kbd>Tab</kbd><span>Open Zone Map &amp; Warp</span></div>
+        </div>
+
+        <div id="glb-loading" class="loading-box">
+          <div class="loading-text">
+            <span id="glb-loading-label">Loading HKSYU VR Lab 3D Environment…</span>
+            <span id="glb-progress-pct">0%</span>
+          </div>
+          <div class="loading-track">
+            <div id="glb-progress-bar" class="loading-fill"></div>
+          </div>
+        </div>
+        <script>
+          if (window.location.protocol === "file:") {
+            document.getElementById("glb-loading-label").textContent =
+              "Cannot load 3D modules over file:// — please use a local HTTP server (e.g. VS Code Live Server).";
+            document.getElementById("glb-progress-pct").textContent = "HTTP Required";
+          }
+          window.addEventListener("error", function (e) {
+            var lbl = document.getElementById("glb-loading-label");
+            if (lbl && e && e.message) lbl.textContent = "Error: " + e.message;
+          });
+        </script>
+
+        <div class="welcome-buttons">
+          <button id="btn-enter-fps" class="btn-primary" disabled>Enter Lab (FPS Mode)</button>
+          <button id="btn-enter-drag" class="btn-secondary" disabled>Enter Lab (Click &amp; Drag Mode)</button>
+        </div>
+        <p class="welcome-footnote">
+          Tip: If embedded in a webpage or if you prefer not to lock your cursor, choose <b>Click &amp; Drag Mode</b> (you can switch anytime).
+        </p>
+      </div>
+    </div>
+
+    <!-- Station Info / Interactive Modal -->
+    <div id="station-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="station-card">
+        <div class="station-header">
+          <div>
+            <div id="modal-category" class="modal-category">STATION</div>
+            <h2 id="modal-title">Station Title</h2>
+          </div>
+          <button id="modal-close" class="close-btn" aria-label="Close">&times;</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+        <div id="modal-actions" class="modal-actions"></div>
+      </div>
+    </div>
+
+    <!-- Quick Map / Teleport Modal -->
+    <div id="map-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="station-card map-card">
+        <div class="station-header">
+          <div>
+            <div class="modal-category">ROOM RHB507 FLOORPLAN</div>
+            <h2>Quick Zone Navigator</h2>
+          </div>
+          <button id="map-close" class="close-btn" aria-label="Close">&times;</button>
+        </div>
+        <p class="map-intro">Click any zone below to walk or teleport directly to that station inside the VR Lab:</p>
+        <div id="map-zone-list" class="map-zone-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js?v=34"></script>
+</body>
+</html>
